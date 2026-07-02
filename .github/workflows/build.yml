@@ -1,0 +1,48 @@
+name: Godot APK Build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Android Build (Gradle)
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Android debug keystore
+        run: |
+          mkdir -p ~/.android
+          keytool -genkey -v -keystore ~/.android/debug.keystore \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Move export templates
+        run: |
+          mkdir -pv ~/.local/share/godot/export_templates
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable \
+             ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+        env:
+          GODOT_VERSION: 4.4
+
+      - name: Enable Gradle build in preset
+        working-directory: godot_project
+        run: sed -i 's/gradle_build\/use_gradle_build=false/gradle_build\/use_gradle_build=true/' export_presets.cfg
+
+      - name: Export Android APK
+        working-directory: godot_project
+        run: |
+          mkdir -pv build
+          godot --headless --verbose --export-debug "Android" build/KAIZER_I.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KAIZER_I-apk
+          path: godot_project/build/KAIZER_I.apk
